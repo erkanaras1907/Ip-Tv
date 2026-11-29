@@ -1,7 +1,9 @@
 #EXTM3U
-#EXTINF:-1,Test 1 - Mux
-https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
-#EXTINF:-1,Test 2 - Apple
+#EXTINF:-1,TRT Turk
+https://tv-trtturk.medya.trt.com.tr/master.m3u8
+#EXTINF:-1,TRT Haber
+https://tv-trthaber.medya.trt.com.tr/master.m3u8
+#EXTINF:-1,Test - Apple
 https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8
-#EXTINF:-1,Test 3 - Shaka
+#EXTINF:-1,Test - Google Shaka
 https://storage.googleapis.com/shaka-demo-assets/angel-one-hls/hls.m3u8

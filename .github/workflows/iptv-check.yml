@@ -1,0 +1,67 @@
+name: IPTV Gunluk Kontrol
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '45 18 * * *'
+      timezone: Europe/Brussels
+
+permissions:
+  contents: read
+
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Kanal listesini al
+        run: |
+          curl -fsSL --max-time 30 \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/turktv.m3u" \
+            -o turktv.m3u
+
+      - name: FFprobe hazirla
+        run: |
+          command -v ffprobe || {
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          }
+
+      - name: Yayinlari kontrol et
+        run: |
+          python3 - <<'PY'
+          import subprocess, json, os
+
+          name = ""
+          report = ["# IPTV Kontrol Raporu", "",
+                    "| Kanal | Durum | Cozunurluk |",
+                    "|---|---|---|"]
+
+          for line in open("turktv.m3u", encoding="utf-8-sig"):
+              line = line.strip()
+              if line.startswith("#EXTINF:"):
+                  name = line.split(",", 1)[-1]
+              elif line.startswith(("https://", "http://")):
+                  try:
+                      p = subprocess.run(
+                          ["ffprobe", "-v", "error",
+                           "-select_streams", "v:0",
+                           "-show_entries", "stream=width,height",
+                           "-of", "json", line],
+                          capture_output=True,
+                          text=True, timeout=30
+                      )
+                      streams = json.loads(p.stdout).get("streams", [])
+                      if p.returncode == 0 and streams:
+                          s = streams[0]
+                          quality = f"{s.get('width','?')}x{s.get('height','?')}"
+                          status = "ERISILEBILIR"
+                      else:
+                          status, quality = "HATA", "-"
+                  except Exception:
+                      status, quality = "HATA", "-"
+                  report.append(f"| {name} | {status} | {quality} |")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("\n".join(report))
+          PY

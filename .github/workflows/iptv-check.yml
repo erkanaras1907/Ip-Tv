@@ -1,4 +1,4 @@
-name: IPTV Gunluk Kontrol
+name: IPTV Gunluk Kontrol V2
 
 on:
   workflow_dispatch:
@@ -12,7 +12,8 @@ permissions:
 jobs:
   kontrol:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+
     steps:
       - name: Kanal listesini al
         run: |
@@ -27,41 +28,106 @@ jobs:
             sudo apt-get install -y ffmpeg
           }
 
-      - name: Yayinlari kontrol et
+      - name: Gelismis yayin kontrolu
         run: |
           python3 - <<'PY'
-          import subprocess, json, os
+          import subprocess, json, os, time
+          from fractions import Fraction
+          from concurrent.futures import ThreadPoolExecutor
 
+          channels = []
           name = ""
-          report = ["# IPTV Kontrol Raporu", "",
-                    "| Kanal | Durum | Cozunurluk |",
-                    "|---|---|---|"]
 
           for line in open("turktv.m3u", encoding="utf-8-sig"):
               line = line.strip()
               if line.startswith("#EXTINF:"):
                   name = line.split(",", 1)[-1]
-              elif line.startswith(("https://", "http://")):
+              elif line.startswith(("http://", "https://")):
+                  channels.append((name or "Kanal", line))
+
+          def fps(stream):
+              for key in ("avg_frame_rate", "r_frame_rate"):
+                  try:
+                      value = float(Fraction(stream.get(key, "0")))
+                      if value > 0:
+                          return round(value, 2)
+                  except Exception:
+                      pass
+              return "-"
+
+          def check(channel):
+              name, url = channel
+              name = name.replace("|", "/")
+              error = "Bilinmeyen hata"
+
+              for attempt in range(1, 3):
+                  start = time.monotonic()
                   try:
                       p = subprocess.run(
                           ["ffprobe", "-v", "error",
-                           "-select_streams", "v:0",
-                           "-show_entries", "stream=width,height",
-                           "-of", "json", line],
-                          capture_output=True,
-                          text=True, timeout=30
+                           "-rw_timeout", "10000000",
+                           "-show_streams", "-of", "json", url],
+                          capture_output=True, text=True,
+                          timeout=30
                       )
-                      streams = json.loads(p.stdout).get("streams", [])
-                      if p.returncode == 0 and streams:
-                          s = streams[0]
-                          quality = f"{s.get('width','?')}x{s.get('height','?')}"
-                          status = "ERISILEBILIR"
+                      duration = round(time.monotonic()-start, 1)
+                      streams = json.loads(p.stdout or "{}").get("streams", [])
+                      videos = [s for s in streams
+                                if s.get("codec_type") == "video"
+                                and s.get("width") and s.get("height")]
+                      if p.returncode == 0 and videos:
+                          v = max(videos, key=lambda s:
+                                  s["width"] * s["height"])
+                          audio = ", ".join(sorted({
+                              s.get("codec_name", "?")
+                              for s in streams
+                              if s.get("codec_type") == "audio"
+                          })) or "-"
+                          bitrate = v.get("bit_rate") or v.get(
+                              "tags", {}).get("variant_bitrate")
+                          try:
+                              bitrate = f"{int(bitrate)//1000} kbps"
+                          except Exception:
+                              bitrate = "-"
+                          quality = f"{v['width']}x{v['height']}"
+                          return [name, "OK", quality, str(fps(v)),
+                                  v.get("codec_name", "?"), audio,
+                                  bitrate, f"{duration}s", str(attempt)]
+
+                      msg = p.stderr.lower()
+                      if "403" in msg:
+                          error = "HTTP 403"
+                      elif "404" in msg:
+                          error = "HTTP 404"
                       else:
-                          status, quality = "HATA", "-"
+                          error = "Video okunamadi"
+                  except subprocess.TimeoutExpired:
+                      error = "Zaman asimi"
                   except Exception:
-                      status, quality = "HATA", "-"
-                  report.append(f"| {name} | {status} | {quality} |")
+                      error = "Baglanti/veri hatasi"
+
+                  if attempt == 1:
+                      time.sleep(3)
+
+              return [name, error, "-", "-", "-", "-", "-", "-", "2"]
+
+          with ThreadPoolExecutor(max_workers=3) as pool:
+              results = list(pool.map(check, channels))
+
+          ok = sum(r[1] == "OK" for r in results)
+
+          report = [
+              "# IP TV ERKAN ARAS - V2",
+              "",
+              f"Basarili: {ok}/{len(results)}",
+              "",
+              "| Kanal | Durum | Max kalite | FPS | Video | Ses | Bitrate | Sure | Deneme |",
+              "|---|---|---|---|---|---|---|---|---|"
+          ]
+
+          for row in results:
+              report.append("| " + " | ".join(row) + " |")
 
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write("\n".join(report))
+              f.write("\n".join(report) + "\n")
           PY

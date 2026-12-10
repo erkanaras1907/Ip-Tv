@@ -1,7 +1,13 @@
 
-name: IPTV Gunluk Kontrol V3
+name: IPTV Gunluk Kontrol V3.1
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'turktv.m3u'
+      - 'test.m3u'
+      - '.github/workflows/iptv-check.yml'
   schedule:
     - cron: '45 18 * * *'
       timezone: Europe/Brussels
@@ -100,12 +106,14 @@ jobs:
               except Exception:
                   report.append('Liste okunamadi. Dosya adini ve erisimi kontrol edin.')
                   failed = True
+                  print('IPTV_REPORT ' + json.dumps({'list': filename, 'error': 'Liste okunamadi'}, ensure_ascii=True), flush=True)
                   continue
 
               with ThreadPoolExecutor(max_workers=3) as pool:
                   results = list(pool.map(probe, entries))
 
               ok = sum(r[1] == 'OK' for r in results)
+              print('IPTV_REPORT ' + json.dumps({'list': filename, 'run_id': os.environ.get('GITHUB_RUN_ID'), 'commit': os.environ.get('GITHUB_SHA'), 'ok': ok, 'total': len(results), 'columns': ['channel', 'status', 'resolutions', 'fps', 'video', 'audio', 'bitrate', 'seconds', 'attempt'], 'rows': results}, ensure_ascii=True), flush=True)
 
               report += [
                   f'Basarili: {ok}/{len(results)}',

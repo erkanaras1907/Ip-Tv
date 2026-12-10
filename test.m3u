@@ -1,4 +1,5 @@
 #EXTM3U
-#EXTINF:-1,IPTV TEST - Apple
-https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8
-
+#EXTINF:-1,Kanal 7 TR - TEST
+https://live.kanal7.com/live/kanal7LiveDesktop/index.m3u8
+#EXTINF:-1,Euro D - TEST
+https://live.duhnet.tv/S2/HLS_LIVE/eurodnp/playlist.m3u8

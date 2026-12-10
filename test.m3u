@@ -5,3 +5,15 @@ https://live.duhnet.tv/S2/HLS_LIVE/eurodnp/playlist.m3u8
 https://live.kanal7.com/live/kanal7AvrupaLive/index.m3u8
 #EXTINF:-1,A Haber - TEST
 https://trkvz-live.ercdn.net/ahaberhd/ahaberhd.m3u8
+#EXTINF:-1,ATV Avrupa - TEST
+https://trkvz-live.ercdn.net/atvavrupa/atvavrupa.m3u8
+#EXTINF:-1,NTV - TEST
+https://dogus.daioncdn.net/ntv/ntv.m3u8?app=ntv_web
+#EXTINF:-1,Halk TV - TEST
+https://halktv-live.daioncdn.net/halktv/halktv.m3u8
+#EXTINF:-1,CNN Türk - TEST
+https://live.duhnet.tv/S2/HLS_LIVE/cnnturknp/playlist.m3u8
+#EXTINF:-1,Habertürk - TEST
+https://ciner-live.daioncdn.net/haberturktv/haberturktv.m3u8
+#EXTINF:-1,TRT Diyanet Çocuk - TEST
+https://tv-trtdiyanetcocuk.medya.trt.com.tr/master.m3u8

@@ -1,5 +1,7 @@
 #EXTM3U
-#EXTINF:-1,Kanal 7 TR - TEST
-https://live.kanal7.com/live/kanal7LiveDesktop/index.m3u8
-#EXTINF:-1,Euro D - TEST
+#EXTINF:-1,Euro D
 https://live.duhnet.tv/S2/HLS_LIVE/eurodnp/playlist.m3u8
+#EXTINF:-1,Kanal 7 Avrupa - TEST
+https://live.kanal7.com/live/kanal7AvrupaLive/index.m3u8
+#EXTINF:-1,A Haber - TEST
+https://trkvz-live.ercdn.net/ahaberhd/ahaberhd.m3u8

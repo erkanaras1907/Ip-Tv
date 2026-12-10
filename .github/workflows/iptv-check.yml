@@ -1,5 +1,5 @@
 
-name: IPTV Gunluk Kontrol V3.1
+name: IPTV Gunluk Kontrol V3.2
 on:
   workflow_dispatch:
   push:
@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: FFprobe hazirla
+      - name: FFprobe ve FFmpeg hazirla
         run: |
-          command -v ffprobe || {
+          { command -v ffprobe && command -v ffmpeg; } || {
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           }
@@ -47,6 +47,39 @@ jobs:
                       pass
               return '-'
 
+          def sample_playback(url):
+              # Short decode sample: diagnostic only, never automatic removal.
+              try:
+                  p = subprocess.run(
+                      ['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
+                       '-xerror', '-rw_timeout', '10000000', '-i', url,
+                       '-t', '12', '-map', '0:v:0', '-map', '0:a:0?',
+                       '-progress', 'pipe:1', '-nostats', '-f', 'null', '-'],
+                      capture_output=True, text=True, timeout=65)
+                  duration = 0
+                  frames = 0
+                  for line in p.stdout.splitlines():
+                      k, _, v = line.partition('=')
+                      if k == 'out_time_us':
+                          try:
+                              duration = max(duration, int(v))
+                          except ValueError:
+                              pass
+                      elif k == 'frame':
+                          try:
+                              frames = max(frames, int(v))
+                          except ValueError:
+                              pass
+                  if p.returncode != 0:
+                      return 'Decode hatasi'
+                  if frames > 0 and duration >= 10_000_000:
+                      return f'OK ({duration/1_000_000:.1f}s)'
+                  return f'Kisa ornek ({duration/1_000_000:.1f}s)'
+              except subprocess.TimeoutExpired:
+                  return 'Ornek zaman asimi'
+              except Exception:
+                  return 'Ornek kontrol hatasi'
+
           def probe(item):
               name, url = item
               for attempt in (1, 2):
@@ -70,7 +103,7 @@ jobs:
                                   v.get('codec_name', '?'),
                                   audio, bitrate,
                                   f'{time.monotonic()-start:.1f}s',
-                                  str(attempt)]
+                                  str(attempt), sample_playback(url)]
                       error = 'HTTP 403' if '403' in p.stderr else 'HTTP 404' if '404' in p.stderr else 'Video okunamadi'
                   except subprocess.TimeoutExpired:
                       error = 'Zaman asimi'
@@ -78,7 +111,7 @@ jobs:
                       error = 'Baglanti/veri hatasi'
                   if attempt == 1:
                       time.sleep(3)
-              return [name, error, '-', '-', '-', '-', '-', '-', '2']
+              return [name, error, '-', '-', '-', '-', '-', '-', '2', '-']
 
           def load(filename):
               with urlopen(base + filename, timeout=30) as f:
@@ -96,7 +129,7 @@ jobs:
                       name = 'Kanal'
               return entries
 
-          report = ['# IP TV ERKAN ARAS - V3']
+          report = ['# IP TV ERKAN ARAS - V3.2']
           failed = False
 
           for filename in ('turktv.m3u', 'test.m3u'):
@@ -113,18 +146,18 @@ jobs:
                   results = list(pool.map(probe, entries))
 
               ok = sum(r[1] == 'OK' for r in results)
-              print('IPTV_REPORT ' + json.dumps({'list': filename, 'run_id': os.environ.get('GITHUB_RUN_ID'), 'commit': os.environ.get('GITHUB_SHA'), 'ok': ok, 'total': len(results), 'columns': ['channel', 'status', 'resolutions', 'fps', 'video', 'audio', 'bitrate', 'seconds', 'attempt'], 'rows': results}, ensure_ascii=True), flush=True)
+              print('IPTV_REPORT ' + json.dumps({'list': filename, 'run_id': os.environ.get('GITHUB_RUN_ID'), 'commit': os.environ.get('GITHUB_SHA'), 'ok': ok, 'total': len(results), 'columns': ['channel', 'status', 'resolutions', 'fps', 'video', 'audio', 'bitrate', 'seconds', 'attempt', 'decode_sample'], 'rows': results}, ensure_ascii=True), flush=True)
 
               report += [
                   f'Basarili: {ok}/{len(results)}',
                   '',
-                  '| Kanal | Durum | Tespit edilen kaliteler | FPS* | Video* | Ses | Bitrate* | Sure | Deneme |',
-                  '|---|---|---|---|---|---|---|---|---|'
+                  '| Kanal | Durum | Tespit edilen kaliteler | FPS* | Video* | Ses | Bitrate* | Sure | Deneme | 12s decode ornegi |',
+                  '|---|---|---|---|---|---|---|---|---|---|'
               ]
 
               report += ['| ' + ' | '.join(r) + ' |' for r in results]
 
-          report += ['', '* En yuksek tespit edilen video akisina ait bilgiler; TV performansi degildir.']
+          report += ['', '* En yuksek tespit edilen video akisina ait bilgiler; TV performansi degildir.', '12 saniyelik decode ornegi kisa sunucu testidir; uzun sureli istikrar garantisi degildir. Basarili probe durumu ile decode ornegi ayri raporlanir.']
 
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
               f.write('\n'.join(report) + '\n')

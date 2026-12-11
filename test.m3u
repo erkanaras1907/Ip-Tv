@@ -17,3 +17,5 @@ https://live.duhnet.tv/S2/HLS_LIVE/cnnturknp/playlist.m3u8
 https://ciner-live.daioncdn.net/haberturktv/haberturktv.m3u8
 #EXTINF:-1,TRT Diyanet Çocuk - TEST
 https://tv-trtdiyanetcocuk.medya.trt.com.tr/master.m3u8
+#EXTINF:-1,TRT 1 - TEST
+https://tv-trt1.medya.trt.com.tr/master.m3u8

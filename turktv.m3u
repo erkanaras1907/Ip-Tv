@@ -1,17 +1,15 @@
 #EXTM3U
-#EXTINF:-1,TRT 1
-https://tv-trt1.medya.trt.com.tr/master.m3u8
-#EXTINF:-1,TRT Turk
+#EXTINF:-1 group-title="Avrupa ve Uluslararası",TRT Türk
 https://tv-trtturk.medya.trt.com.tr/master.m3u8
-#EXTINF:-1,TRT Haber
+#EXTINF:-1 group-title="Türkiye",TRT Haber
 https://tv-trthaber.medya.trt.com.tr/master.m3u8
-#EXTINF:-1,TRT Muzik
+#EXTINF:-1 group-title="Türkiye",TRT Müzik
 https://tv-trtmuzik.medya.trt.com.tr/master.m3u8
-#EXTINF:-1,TRT Cocuk
+#EXTINF:-1 group-title="Türkiye",TRT Çocuk
 https://tv-trtcocuk.medya.trt.com.tr/master.m3u8
-#EXTINF:-1,TRT Avaz
+#EXTINF:-1 group-title="Avrupa ve Uluslararası",TRT Avaz
 https://tv-trtavaz.medya.trt.com.tr/master.m3u8
-#EXTINF:-1,TRT World
+#EXTINF:-1 group-title="Avrupa ve Uluslararası",TRT World
 https://tv-trtworld.medya.trt.com.tr/master.m3u8
-#EXTINF:-1,TRT Kurdi
+#EXTINF:-1 group-title="Türkiye",TRT Kurdî
 https://tv-trtkurdi.medya.trt.com.tr/master.m3u8

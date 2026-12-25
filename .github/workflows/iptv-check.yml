@@ -1,5 +1,5 @@
 
-name: IPTV Gunluk Kontrol V3.2
+name: IPTV Gunluk Kontrol V3.3
 on:
   workflow_dispatch:
   push:
@@ -80,7 +80,7 @@ jobs:
               except Exception:
                   return 'Ornek kontrol hatasi'
 
-          def probe(item):
+          def probe(item, retry_decode=False):
               name, url = item
               for attempt in (1, 2):
                   start = time.monotonic()
@@ -99,11 +99,19 @@ jobs:
                           audio = ', '.join(sorted({s.get('codec_name', '?') for s in streams if s.get('codec_type') == 'audio'})) or '-'
                           b = v.get('bit_rate') or v.get('tags', {}).get('variant_bitrate')
                           bitrate = f'{int(b)//1000} kbps' if str(b).isdigit() else '-'
+                          elapsed = f'{time.monotonic()-start:.1f}s'
+                          first = sample_playback(url)
+                          final = first
+                          decode_attempts = '1'
+                          if retry_decode and not first.startswith('OK'):
+                              time.sleep(3)
+                              final = sample_playback(url)
+                              decode_attempts = '2'
+                          # Keep decode_sample as the first result for historical comparisons.
                           return [name, 'OK', sizes, fps(v),
                                   v.get('codec_name', '?'),
-                                  audio, bitrate,
-                                  f'{time.monotonic()-start:.1f}s',
-                                  str(attempt), sample_playback(url)]
+                                  audio, bitrate, elapsed,
+                                  str(attempt), first, final, decode_attempts]
                       error = 'HTTP 403' if '403' in p.stderr else 'HTTP 404' if '404' in p.stderr else 'Video okunamadi'
                   except subprocess.TimeoutExpired:
                       error = 'Zaman asimi'
@@ -111,7 +119,7 @@ jobs:
                       error = 'Baglanti/veri hatasi'
                   if attempt == 1:
                       time.sleep(3)
-              return [name, error, '-', '-', '-', '-', '-', '-', '2', '-']
+              return [name, error, '-', '-', '-', '-', '-', '-', '2', '-', '-', '0']
 
           def load(filename):
               with urlopen(base + filename, timeout=30) as f:
@@ -129,7 +137,7 @@ jobs:
                       name = 'Kanal'
               return entries
 
-          report = ['# IP TV ERKAN ARAS - V3.2']
+          report = ['# IP TV ERKAN ARAS - V3.3']
           failed = False
 
           for filename in ('turktv.m3u', 'test.m3u'):
@@ -143,21 +151,24 @@ jobs:
                   continue
 
               with ThreadPoolExecutor(max_workers=3) as pool:
-                  results = list(pool.map(probe, entries))
+                  results = list(pool.map(lambda item: probe(item, retry_decode=(filename == 'test.m3u')), entries))
 
               ok = sum(r[1] == 'OK' for r in results)
-              print('IPTV_REPORT ' + json.dumps({'list': filename, 'run_id': os.environ.get('GITHUB_RUN_ID'), 'commit': os.environ.get('GITHUB_SHA'), 'ok': ok, 'total': len(results), 'columns': ['channel', 'status', 'resolutions', 'fps', 'video', 'audio', 'bitrate', 'seconds', 'attempt', 'decode_sample'], 'rows': results}, ensure_ascii=True), flush=True)
+              print('IPTV_REPORT ' + json.dumps({'list': filename, 'run_id': os.environ.get('GITHUB_RUN_ID'), 'commit': os.environ.get('GITHUB_SHA'), 'ok': ok, 'total': len(results), 'columns': ['channel', 'status', 'resolutions', 'fps', 'video', 'audio', 'bitrate', 'seconds', 'attempt', 'decode_sample', 'decode_final', 'decode_attempts'], 'rows': results}, ensure_ascii=True), flush=True)
 
+              first_ok = sum(r[9].startswith('OK') for r in results)
+              final_ok = sum(r[10].startswith('OK') for r in results)
               report += [
-                  f'Basarili: {ok}/{len(results)}',
+                  f'Basarili probe: {ok}/{len(results)}',
+                  f'Ilk decode: {first_ok}/{len(results)}; son decode: {final_ok}/{len(results)}; tekrar ile acilan: {final_ok-first_ok}',
                   '',
-                  '| Kanal | Durum | Tespit edilen kaliteler | FPS* | Video* | Ses | Bitrate* | Sure | Deneme | 12s decode ornegi |',
-                  '|---|---|---|---|---|---|---|---|---|---|'
+                  '| Kanal | Durum | Tespit edilen kaliteler | FPS* | Video* | Ses | Bitrate* | Sure | Probe deneme | Ilk 12s decode | Son 12s decode | Decode deneme |',
+                  '|---|---|---|---|---|---|---|---|---|---|---|---|'
               ]
 
               report += ['| ' + ' | '.join(r) + ' |' for r in results]
 
-          report += ['', '* En yuksek tespit edilen video akisina ait bilgiler; TV performansi degildir.', '12 saniyelik decode ornegi kisa sunucu testidir; uzun sureli istikrar garantisi degildir. Basarili probe durumu ile decode ornegi ayri raporlanir.']
+          report += ['', '* En yuksek tespit edilen video akisina ait bilgiler; TV performansi degildir.', '12 saniyelik decode ornegi kisa sunucu testidir; uzun sureli istikrar garantisi degildir. Basarili probe durumu ile decode ornegi ayri raporlanir. Yalniz pilot listede basarisiz ilk decode bir kez tekrar edilir; ilk sonuc korunur.']
 
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
               f.write('\n'.join(report) + '\n')

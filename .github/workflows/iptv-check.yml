@@ -1,5 +1,5 @@
 
-name: IPTV Gunluk Kontrol V3.3
+name: IPTV Gunluk Kontrol V3.4
 on:
   workflow_dispatch:
   push:
@@ -20,6 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Kontrol edilen surumu hazirla
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
       - name: FFprobe ve FFmpeg hazirla
         run: |
           { command -v ffprobe && command -v ffmpeg; } || {
@@ -31,11 +37,11 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, json, time, subprocess
-          from urllib.request import urlopen
+          from pathlib import Path
           from fractions import Fraction
           from concurrent.futures import ThreadPoolExecutor
 
-          base = 'https://raw.githubusercontent.com/' + os.environ['GITHUB_REPOSITORY'] + '/' + os.environ['GITHUB_SHA'] + '/'
+          base = Path(os.environ['GITHUB_WORKSPACE'])
 
           def fps(v):
               for key in ('avg_frame_rate', 'r_frame_rate'):
@@ -122,10 +128,10 @@ jobs:
               return [name, error, '-', '-', '-', '-', '-', '-', '2', '-', '-', '0']
 
           def load(filename):
-              with urlopen(base + filename, timeout=30) as f:
+              with (base / filename).open('rb') as f:
                   lines = f.read(2_000_000).decode('utf-8-sig').splitlines()
               if not lines or not lines[0].strip().startswith('#EXTM3U'):
-                  raise ValueError('Gecersiz M3U')
+                  raise ValueError('invalid_header')
               entries = []
               name = 'Kanal'
               for line in lines:
@@ -135,19 +141,32 @@ jobs:
                   elif line.startswith(('https://', 'http://')):
                       entries.append((name, line))
                       name = 'Kanal'
+              if not entries:
+                  raise ValueError('empty_playlist')
               return entries
 
-          report = ['# IP TV ERKAN ARAS - V3.3']
+          report = ['# IP TV ERKAN ARAS - V3.4']
           failed = False
 
           for filename in ('turktv.m3u', 'test.m3u'):
               report += ['', '## ' + filename, '']
               try:
                   entries = load(filename)
-              except Exception:
-                  report.append('Liste okunamadi. Dosya adini ve erisimi kontrol edin.')
+              except Exception as exc:
+                  # Only controlled error codes; do not log file contents or exceptions.
+                  if isinstance(exc, FileNotFoundError):
+                      reason = 'missing_file'
+                  elif isinstance(exc, UnicodeDecodeError):
+                      reason = 'invalid_encoding'
+                  elif isinstance(exc, OSError):
+                      reason = 'read_error'
+                  elif isinstance(exc, ValueError) and str(exc) in ('invalid_header', 'empty_playlist'):
+                      reason = str(exc)
+                  else:
+                      reason = 'load_error'
+                  report.append('Liste okunamadi: ' + reason)
                   failed = True
-                  print('IPTV_REPORT ' + json.dumps({'list': filename, 'error': 'Liste okunamadi'}, ensure_ascii=True), flush=True)
+                  print('IPTV_REPORT ' + json.dumps({'list': filename, 'run_id': os.environ.get('GITHUB_RUN_ID'), 'commit': os.environ.get('GITHUB_SHA'), 'error': 'Liste okunamadi', 'reason': reason}, ensure_ascii=True), flush=True)
                   continue
 
               with ThreadPoolExecutor(max_workers=3) as pool:
